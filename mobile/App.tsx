@@ -9,15 +9,40 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import config from './src/api-config.json';
 import ResourceCard from './src/components/ResourceCard';
 import ResourceDetails from './src/components/ResourceDetails';
-import { resources } from './src/data/resources';
+import { resources as initialResources } from './src/data/resources';
+import { loadCatalog } from './src/lib/api';
+import type { Resource } from './src/types';
 
 export default function App() {
+  const [resources, setResources] = useState<Resource[]>(initialResources);
+  const [studentCode, setStudentCode] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [hasLoaded, setHasLoaded] = useState(false);
+
   const [favorites, setFavorites] = useState<Record<number, boolean>>({});
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [notes, setNotes] = useState<Record<number, string>>({});
+
+  async function refresh(url = config.success, timeoutMs = 8000) {
+    setLoading(true);
+    setError('');
+    try {
+      const next = await loadCatalog(url, studentCode, timeoutMs);
+      setResources(next);
+      setHasLoaded(true);
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : 'Невідома помилка запиту.';
+      setError(`${message} (попередні дані каталогу збережено)`);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function toggleFavorite(id: number) {
     setFavorites(previous => ({
@@ -72,6 +97,7 @@ export default function App() {
   const visible = resources.filter(resource =>
     resource.title.toLowerCase().includes(term)
   );
+  const canRefresh = studentCode.trim().length > 0 && !loading;
 
   return (
     <SafeAreaProvider>
@@ -85,6 +111,52 @@ export default function App() {
           />
           <Text style={styles.heading}>Мій каталог навчання</Text>
         </View>
+
+        <Text style={styles.label}>Код студента</Text>
+        <View style={styles.apiRow}>
+          <TextInput
+            value={studentCode}
+            onChangeText={setStudentCode}
+            secureTextEntry
+            accessibilityLabel="Код студента"
+            placeholder="Введіть код доступу..."
+            style={[styles.input, styles.codeInput]}
+          />
+          <Pressable
+            onPress={() => refresh()}
+            disabled={!canRefresh}
+            style={[
+              styles.refreshButton,
+              !canRefresh && styles.refreshButtonDisabled,
+            ]}
+            accessibilityRole="button"
+          >
+            <Text style={styles.refreshButtonText}>
+              {loading ? 'Оновлення...' : 'Оновити каталог'}
+            </Text>
+          </Pressable>
+        </View>
+
+        {!studentCode.trim() ? (
+          <Text style={styles.hintText}>
+            Отримайте індивідуальний код у викладача, щоб завантажити серверний
+            каталог.
+          </Text>
+        ) : null}
+
+        <Text style={styles.statusText} accessibilityLiveRegion="polite">
+          {loading
+            ? 'Завантаження каталогу з сервера...'
+            : hasLoaded
+              ? 'Дані завантажено з навчального API.'
+              : 'Показано локальні запасні дані.'}
+        </Text>
+
+        {error ? (
+          <Text style={styles.errorText} accessibilityLiveRegion="polite">
+            Помилка: {error}
+          </Text>
+        ) : null}
 
         <Text style={styles.label}>Пошук за назвою</Text>
         <TextInput
@@ -121,7 +193,9 @@ export default function App() {
           )}
           ListEmptyComponent={
             <Text style={styles.emptyText}>
-              Збігів не знайдено. Змініть запит або натисніть «Очистити пошук».
+              {hasLoaded && resources.length === 0
+                ? 'Сервер повернув порожній каталог.'
+                : 'Збігів не знайдено. Змініть запит або натисніть «Очистити пошук».'}
             </Text>
           }
         />
@@ -140,7 +214,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   image: {
     width: 48,
@@ -153,9 +227,15 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   label: {
-    fontSize: 16,
+    fontSize: 15,
     fontWeight: '600',
     color: '#1E293B',
+    marginBottom: 6,
+  },
+  apiRow: {
+    flexDirection: 'row',
+    gap: 8,
+    alignItems: 'center',
     marginBottom: 6,
   },
   input: {
@@ -167,6 +247,43 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: '#0F172A',
     marginBottom: 12,
+  },
+  codeInput: {
+    flex: 1,
+    marginBottom: 0,
+  },
+  refreshButton: {
+    backgroundColor: '#0F4C81',
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    borderRadius: 8,
+    minHeight: 48,
+    justifyContent: 'center',
+  },
+  refreshButtonDisabled: {
+    backgroundColor: '#94A3B8',
+  },
+  refreshButtonText: {
+    color: '#FFFFFF',
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  hintText: {
+    fontSize: 14,
+    color: '#475569',
+    marginBottom: 6,
+  },
+  statusText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#0D9488',
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#B91C1C',
+    marginBottom: 8,
   },
   summaryRow: {
     flexDirection: 'row',

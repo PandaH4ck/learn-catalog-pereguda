@@ -11,4 +11,8 @@ export const resources: Resource[] = [
   },
   { id: 15, title: 'Безпека TLS та сертифікати', minutes: 30 },
   { id: 16, title: 'Кешування на боці клієнта', minutes: 18 },
+  { id: 17, title: 'Балансування навантаження Nginx', minutes: 22 },
+  { id: 18, title: 'Діагностика пакетів у Wireshark', minutes: 35 },
+  { id: 19, title: 'Контейнеризація вебсервісів', minutes: 28 },
+  { id: 20, title: 'Профілювання швидкодії DOM', minutes: 14 },
 ];
