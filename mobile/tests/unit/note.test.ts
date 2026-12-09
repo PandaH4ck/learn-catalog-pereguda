@@ -1,3 +1,4 @@
+/// <reference types="jest" />
 import { validateNote } from '../../src/lib/note';
 
 test('одна літера після trim', () => {

@@ -1,3 +1,4 @@
+/// <reference types="jest" />
 import { parseResources } from '../../src/lib/catalog';
 
 test('відхиляє повторний id у каталозі', () => {
