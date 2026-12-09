@@ -3,9 +3,9 @@ import ResourceCard from './src/components/ResourceCard';
 import type { Resource } from './src/types';
 
 const resource: Resource = {
-  id: 1,
-  title: 'Основи HTTP/2 та маршрутизації',
-  minutes: 10,
+  id: 2,
+  title: 'Налаштування DNS і підмереж',
+  minutes: 20,
 };
 
 export default function App() {
