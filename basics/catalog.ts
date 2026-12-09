@@ -5,7 +5,7 @@ type Resource = {
 };
 
 const resources: Resource[] = [
-  { id: 1, title: 'Основи HTTP та маршрутизації', minutes: 10 },
+  { id: 1, title: 'Основи HTTP/2 та маршрутизації', minutes: 10 },
   { id: 2, title: 'Налаштування DNS і підмереж', minutes: 20 },
   { id: 3, title: 'Асинхронні запити в браузері', minutes: 30 },
 ];
