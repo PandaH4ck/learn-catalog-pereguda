@@ -5,6 +5,7 @@ type ResourceCardProps = {
   resource: Resource;
   isFavorite: boolean;
   onToggle: () => void;
+  onOpen: () => void;
 };
 
 export default function ResourceCard(props: ResourceCardProps) {
@@ -17,15 +18,24 @@ export default function ResourceCard(props: ResourceCardProps) {
       <Text style={props.isFavorite ? styles.statusActive : styles.statusIdle}>
         {props.isFavorite ? 'В обраному' : 'Не в обраному'}
       </Text>
-      <Pressable
-        onPress={props.onToggle}
-        style={styles.button}
-        accessibilityRole="button"
-      >
-        <Text style={styles.buttonText}>
-          {props.isFavorite ? 'Прибрати з обраного' : 'Додати в обране'}
-        </Text>
-      </Pressable>
+      <View style={styles.actions}>
+        <Pressable
+          onPress={props.onToggle}
+          style={styles.button}
+          accessibilityRole="button"
+        >
+          <Text style={styles.buttonText}>
+            {props.isFavorite ? 'Прибрати з обраного' : 'Додати в обране'}
+          </Text>
+        </Pressable>
+        <Pressable
+          onPress={props.onOpen}
+          style={styles.secondaryButton}
+          accessibilityRole="button"
+        >
+          <Text style={styles.secondaryButtonText}>Відкрити деталі</Text>
+        </Pressable>
+      </View>
     </View>
   );
 }
@@ -59,17 +69,33 @@ const styles = StyleSheet.create({
     color: '#0D9488',
     marginTop: 8,
   },
+  actions: {
+    marginTop: 12,
+    gap: 8,
+  },
   button: {
     backgroundColor: '#0F4C81',
     padding: 12,
     minHeight: 48,
-    marginTop: 12,
     borderRadius: 8,
     justifyContent: 'center',
     alignItems: 'center',
   },
   buttonText: {
     color: '#FFFFFF',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  secondaryButton: {
+    backgroundColor: '#E2E8F0',
+    padding: 12,
+    minHeight: 48,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  secondaryButtonText: {
+    color: '#0F172A',
     fontSize: 16,
     fontWeight: '600',
   },
