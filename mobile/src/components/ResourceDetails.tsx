@@ -12,7 +12,9 @@ import type { Resource } from '../types';
 type ResourceDetailsProps = {
   resource: Resource;
   savedNote: string;
-  onSave: (text: string) => void;
+  saving?: boolean;
+  onSave: (text: string) => Promise<void>;
+  onDelete: () => Promise<void>;
   onBack: () => void;
 };
 
@@ -20,7 +22,7 @@ export default function ResourceDetails(props: ResourceDetailsProps) {
   const [draft, setDraft] = useState(props.savedNote);
   const [message, setMessage] = useState('');
 
-  function handleSave() {
+  async function handleSave() {
     const cleaned = draft.trim();
     if (cleaned.length === 0) {
       setMessage('Введіть текст примітки.');
@@ -30,9 +32,23 @@ export default function ResourceDetails(props: ResourceDetailsProps) {
       setMessage('Скоротіть примітку до 120 символів.');
       return;
     }
-    props.onSave(cleaned);
-    setDraft(cleaned);
-    setMessage('Примітку збережено до закриття застосунку.');
+    try {
+      await props.onSave(cleaned);
+      setDraft(cleaned);
+      setMessage('Збережено на пристрої.');
+    } catch {
+      setMessage('Не вдалося зберегти примітку. Спробуйте ще раз.');
+    }
+  }
+
+  async function handleDelete() {
+    try {
+      await props.onDelete();
+      setDraft('');
+      setMessage('Примітку видалено.');
+    } catch {
+      setMessage('Не вдалося видалити примітку.');
+    }
   }
 
   return (
@@ -62,6 +78,7 @@ export default function ResourceDetails(props: ResourceDetailsProps) {
           setDraft(text);
           setMessage('');
         }}
+        editable={!props.saving}
         multiline
         accessibilityLabel="Власна примітка"
         placeholder="Додайте короткий конспект або нагадування..."
@@ -70,11 +87,23 @@ export default function ResourceDetails(props: ResourceDetailsProps) {
 
       <Pressable
         onPress={handleSave}
-        style={styles.saveButton}
+        disabled={props.saving}
+        style={[styles.saveButton, props.saving && styles.disabledButton]}
         accessibilityRole="button"
       >
         <Text style={styles.saveButtonText}>Зберегти примітку</Text>
       </Pressable>
+
+      {props.savedNote ? (
+        <Pressable
+          onPress={handleDelete}
+          disabled={props.saving}
+          style={[styles.deleteButton, props.saving && styles.disabledButton]}
+          accessibilityRole="button"
+        >
+          <Text style={styles.deleteButtonText}>Видалити примітку</Text>
+        </Pressable>
+      ) : null}
 
       {message ? (
         <Text style={styles.message} accessibilityLiveRegion="polite">
@@ -159,6 +188,23 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '600',
+  },
+  deleteButton: {
+    backgroundColor: '#FEE2E2',
+    padding: 12,
+    minHeight: 48,
+    borderRadius: 8,
+    justifyContent: 'center',
+    alignItems: 'center',
+    marginTop: 8,
+  },
+  deleteButtonText: {
+    color: '#991B1B',
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  disabledButton: {
+    opacity: 0.6,
   },
   message: {
     marginTop: 10,

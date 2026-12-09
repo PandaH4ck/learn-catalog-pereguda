@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   FlatList,
   Image,
@@ -14,6 +14,12 @@ import ResourceCard from './src/components/ResourceCard';
 import ResourceDetails from './src/components/ResourceDetails';
 import { resources as initialResources } from './src/data/resources';
 import { loadCatalog } from './src/lib/api';
+import {
+  emptySavedData,
+  loadSavedData,
+  saveSavedData,
+  type SavedData,
+} from './src/lib/storage';
 import type { Resource } from './src/types';
 
 export default function App() {
@@ -23,10 +29,32 @@ export default function App() {
   const [error, setError] = useState('');
   const [hasLoaded, setHasLoaded] = useState(false);
 
-  const [favorites, setFavorites] = useState<Record<number, boolean>>({});
+  const [saved, setSaved] = useState<SavedData>(emptySavedData);
+  const [storageReady, setStorageReady] = useState(false);
+  const [storageError, setStorageError] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const [viewMode, setViewMode] = useState<'catalog' | 'favorites'>('catalog');
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [notes, setNotes] = useState<Record<number, string>>({});
+
+  async function initStorage() {
+    setStorageReady(false);
+    setStorageError('');
+    try {
+      const data = await loadSavedData();
+      setSaved(data);
+      setStorageReady(true);
+    } catch (cause) {
+      const message =
+        cause instanceof Error ? cause.message : 'Помилка читання сховища.';
+      setStorageError(message);
+    }
+  }
+
+  useEffect(() => {
+    void initStorage();
+  }, []);
 
   async function refresh(url = config.success, timeoutMs = 8000) {
     setLoading(true);
@@ -44,18 +72,86 @@ export default function App() {
     }
   }
 
-  function toggleFavorite(id: number) {
-    setFavorites(previous => ({
-      ...previous,
-      [id]: !previous[id],
-    }));
+  async function toggleFavorite(id: number) {
+    if (!storageReady || saving) return;
+    setSaving(true);
+    try {
+      const nextFavorites = { ...saved.favorites };
+      if (nextFavorites[id]) {
+        delete nextFavorites[id];
+      } else {
+        nextFavorites[id] = true;
+      }
+      const next: SavedData = {
+        ...saved,
+        favorites: nextFavorites,
+      };
+      await saveSavedData(next);
+      setSaved(next);
+    } finally {
+      setSaving(false);
+    }
   }
 
-  function saveNote(id: number, text: string) {
-    setNotes(previous => ({
-      ...previous,
-      [id]: text,
-    }));
+  async function saveNote(id: number, text: string) {
+    if (!storageReady || saving) return;
+    setSaving(true);
+    try {
+      const next: SavedData = {
+        ...saved,
+        notes: {
+          ...saved.notes,
+          [id]: text,
+        },
+      };
+      await saveSavedData(next);
+      setSaved(next);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function deleteNote(id: number) {
+    if (!storageReady || saving) return;
+    setSaving(true);
+    try {
+      const nextNotes = { ...saved.notes };
+      delete nextNotes[id];
+      const next: SavedData = {
+        ...saved,
+        notes: nextNotes,
+      };
+      await saveSavedData(next);
+      setSaved(next);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  if (!storageReady) {
+    return (
+      <SafeAreaProvider>
+        <SafeAreaView style={styles.screen}>
+          <Text style={styles.heading}>Мій каталог навчання</Text>
+          {storageError ? (
+            <View>
+              <Text style={styles.errorText}>
+                Помилка відновлення даних: {storageError}
+              </Text>
+              <Pressable
+                onPress={() => void initStorage()}
+                style={styles.refreshButton}
+                accessibilityRole="button"
+              >
+                <Text style={styles.refreshButtonText}>Повторити читання</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={styles.statusText}>Відновлюємо дані...</Text>
+          )}
+        </SafeAreaView>
+      </SafeAreaProvider>
+    );
   }
 
   const selected = resources.find(resource => resource.id === selectedId);
@@ -84,8 +180,10 @@ export default function App() {
           <ResourceDetails
             key={selected.id}
             resource={selected}
-            savedNote={notes[selected.id] ?? ''}
+            savedNote={saved.notes[selected.id] ?? ''}
+            saving={saving}
             onSave={text => saveNote(selected.id, text)}
+            onDelete={() => deleteNote(selected.id)}
             onBack={() => setSelectedId(null)}
           />
         </SafeAreaView>
@@ -94,9 +192,17 @@ export default function App() {
   }
 
   const term = query.trim().toLowerCase();
-  const visible = resources.filter(resource =>
+  const baseList =
+    viewMode === 'favorites'
+      ? resources.filter(r => Boolean(saved.favorites[r.id]))
+      : resources;
+  const visible = baseList.filter(resource =>
     resource.title.toLowerCase().includes(term)
   );
+  const missingFavoriteIds = Object.keys(saved.favorites)
+    .map(Number)
+    .filter(id => !resources.some(r => r.id === id));
+
   const canRefresh = studentCode.trim().length > 0 && !loading;
 
   return (
@@ -112,50 +218,94 @@ export default function App() {
           <Text style={styles.heading}>Мій каталог навчання</Text>
         </View>
 
-        <Text style={styles.label}>Код студента</Text>
-        <View style={styles.apiRow}>
-          <TextInput
-            value={studentCode}
-            onChangeText={setStudentCode}
-            secureTextEntry
-            accessibilityLabel="Код студента"
-            placeholder="Введіть код доступу..."
-            style={[styles.input, styles.codeInput]}
-          />
+        <View style={styles.tabs}>
           <Pressable
-            onPress={() => refresh()}
-            disabled={!canRefresh}
+            onPress={() => setViewMode('catalog')}
             style={[
-              styles.refreshButton,
-              !canRefresh && styles.refreshButtonDisabled,
+              styles.tabButton,
+              viewMode === 'catalog' && styles.tabButtonActive,
             ]}
             accessibilityRole="button"
           >
-            <Text style={styles.refreshButtonText}>
-              {loading ? 'Оновлення...' : 'Оновити каталог'}
+            <Text
+              style={[
+                styles.tabText,
+                viewMode === 'catalog' && styles.tabTextActive,
+              ]}
+            >
+              Каталог
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => setViewMode('favorites')}
+            style={[
+              styles.tabButton,
+              viewMode === 'favorites' && styles.tabButtonActive,
+            ]}
+            accessibilityRole="button"
+          >
+            <Text
+              style={[
+                styles.tabText,
+                viewMode === 'favorites' && styles.tabTextActive,
+              ]}
+            >
+              Обране ({Object.keys(saved.favorites).length})
             </Text>
           </Pressable>
         </View>
 
-        {!studentCode.trim() ? (
-          <Text style={styles.hintText}>
-            Отримайте індивідуальний код у викладача, щоб завантажити серверний
-            каталог.
-          </Text>
+        {viewMode === 'catalog' ? (
+          <>
+            <Text style={styles.label}>Код студента</Text>
+            <View style={styles.apiRow}>
+              <TextInput
+                value={studentCode}
+                onChangeText={setStudentCode}
+                secureTextEntry
+                accessibilityLabel="Код студента"
+                placeholder="Введіть код доступу..."
+                style={[styles.input, styles.codeInput]}
+              />
+              <Pressable
+                onPress={() => void refresh()}
+                disabled={!canRefresh}
+                style={[
+                  styles.refreshButton,
+                  !canRefresh && styles.refreshButtonDisabled,
+                ]}
+                accessibilityRole="button"
+              >
+                <Text style={styles.refreshButtonText}>
+                  {loading ? 'Оновлення...' : 'Оновити каталог'}
+                </Text>
+              </Pressable>
+            </View>
+
+            <Text style={styles.statusText} accessibilityLiveRegion="polite">
+              {loading
+                ? 'Завантаження каталогу з сервера...'
+                : hasLoaded
+                  ? 'Дані завантажено з навчального API.'
+                  : 'Показано локальні запасні дані.'}
+            </Text>
+
+            {error ? (
+              <Text style={styles.errorText} accessibilityLiveRegion="polite">
+                Помилка: {error}
+              </Text>
+            ) : null}
+          </>
         ) : null}
 
-        <Text style={styles.statusText} accessibilityLiveRegion="polite">
-          {loading
-            ? 'Завантаження каталогу з сервера...'
-            : hasLoaded
-              ? 'Дані завантажено з навчального API.'
-              : 'Показано локальні запасні дані.'}
-        </Text>
-
-        {error ? (
-          <Text style={styles.errorText} accessibilityLiveRegion="polite">
-            Помилка: {error}
-          </Text>
+        {viewMode === 'favorites' && missingFavoriteIds.length > 0 ? (
+          <View style={styles.missingBox}>
+            {missingFavoriteIds.map(id => (
+              <Text key={id} style={styles.missingText}>
+                ID {id}: Ресурс зараз недоступний
+              </Text>
+            ))}
+          </View>
         ) : null}
 
         <Text style={styles.label}>Пошук за назвою</Text>
@@ -180,22 +330,24 @@ export default function App() {
 
         <FlatList
           data={visible}
-          extraData={favorites}
+          extraData={saved.favorites}
           keyExtractor={item => String(item.id)}
           contentContainerStyle={styles.list}
           renderItem={({ item }) => (
             <ResourceCard
               resource={item}
-              isFavorite={Boolean(favorites[item.id])}
-              onToggle={() => toggleFavorite(item.id)}
+              isFavorite={Boolean(saved.favorites[item.id])}
+              onToggle={() => void toggleFavorite(item.id)}
               onOpen={() => setSelectedId(item.id)}
             />
           )}
           ListEmptyComponent={
             <Text style={styles.emptyText}>
-              {hasLoaded && resources.length === 0
-                ? 'Сервер повернув порожній каталог.'
-                : 'Збігів не знайдено. Змініть запит або натисніть «Очистити пошук».'}
+              {viewMode === 'favorites'
+                ? 'Обране порожнє. Натисніть «Додати в обране» на картці в каталозі.'
+                : hasLoaded && resources.length === 0
+                  ? 'Сервер повернув порожній каталог.'
+                  : 'Збігів не знайдено. Змініть запит або натисніть «Очистити пошук».'}
             </Text>
           }
         />
@@ -214,7 +366,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 12,
-    marginBottom: 14,
+    marginBottom: 12,
   },
   image: {
     width: 48,
@@ -225,6 +377,29 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#0F172A',
     flex: 1,
+  },
+  tabs: {
+    flexDirection: 'row',
+    gap: 8,
+    marginBottom: 12,
+  },
+  tabButton: {
+    flex: 1,
+    backgroundColor: '#E2E8F0',
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: 'center',
+  },
+  tabButtonActive: {
+    backgroundColor: '#0F4C81',
+  },
+  tabText: {
+    fontSize: 15,
+    fontWeight: '600',
+    color: '#0F172A',
+  },
+  tabTextActive: {
+    color: '#FFFFFF',
   },
   label: {
     fontSize: 15,
@@ -259,6 +434,7 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     minHeight: 48,
     justifyContent: 'center',
+    alignItems: 'center',
   },
   refreshButtonDisabled: {
     backgroundColor: '#94A3B8',
@@ -267,11 +443,6 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontSize: 15,
     fontWeight: '600',
-  },
-  hintText: {
-    fontSize: 14,
-    color: '#475569',
-    marginBottom: 6,
   },
   statusText: {
     fontSize: 14,
@@ -284,6 +455,16 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     color: '#B91C1C',
     marginBottom: 8,
+  },
+  missingBox: {
+    backgroundColor: '#FEF3C7',
+    padding: 10,
+    borderRadius: 8,
+    marginBottom: 10,
+  },
+  missingText: {
+    fontSize: 14,
+    color: '#92400E',
   },
   summaryRow: {
     flexDirection: 'row',
