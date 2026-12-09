@@ -112,7 +112,7 @@ export default function ResourceDetails(props: ResourceDetailsProps) {
 
       <View style={styles.savedBox}>
         <Text style={styles.savedLabel}>Збережена примітка:</Text>
-        <Text style={styles.savedText}>
+        <Text testID="saved-note" style={styles.savedText}>
           {props.savedNote || 'Ще немає примітки'}
         </Text>
       </View>
